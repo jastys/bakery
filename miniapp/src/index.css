@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme {
+  --color-crust: #3d1f10;
+  --color-bark: #5c3a21;
+  --color-rye: #8a6a4f;
+  --color-golden: #e0922f;
+  --color-golden-deep: #c2761c;
+  --color-ember: #c2410c;
+  --color-wheat: #fbf3e6;
+  --color-wheat-deep: #f3e6cf;
+  --color-flour: #fffdf8;
+  --color-egg: #f5ce6b;
+  --color-fresh: #5b7b3a;
+
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-crust);
+  background-color: var(--color-wheat);
+  background-image:
+    radial-gradient(1200px 500px at 50% -10%, rgba(224, 146, 47, 0.14), transparent 60%),
+    radial-gradient(800px 400px at 100% 0%, rgba(245, 206, 107, 0.12), transparent 55%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* hand-drawn golden underline for headings */
+.crumb-underline {
+  background-image: linear-gradient(transparent 62%, rgba(245, 206, 107, 0.7) 62%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  padding: 0 0.05em;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise {
+  animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise { animation: none; }
+}

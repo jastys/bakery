@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Client {
+  id            String   @id @default(cuid())
+  externalId    String?  @unique
+  name          String
+  inn           String?  @unique
+  maxUserId     String?
+  managerId     String?
+  status        String   @default("active")
+  description   String?
+  loyaltyPoints Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  manager      Manager?      @relation(fields: [managerId], references: [id])
+  clientPrices ClientPrice[]
+  orders       Order[]
+}
+
+model Manager {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  maxUserId    String?
+  role         String   @default("manager")
+  createdAt    DateTime @default(now())
+
+  clients Client[]
+  orders  Order[]
+}
+
+model Product {
+  id         String  @id @default(cuid())
+  externalId String? @unique
+  name       String
+  category   String?
+  unit       String  @default("шт")
+  imageUrl   String?
+  isActive   Boolean @default(true)
+  sortOrder  Int     @default(0)
+  createdAt  DateTime @default(now())
+
+  clientPrices ClientPrice[]
+  orderItems   OrderItem[]
+}
+
+model ClientPrice {
+  id        String   @id @default(cuid())
+  clientId  String
+  productId String
+  price     Float
+  syncedAt  DateTime @default(now())
+
+  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, productId])
+  @@index([clientId])
+}
+
+model Order {
+  id            String    @id @default(cuid())
+  clientId      String
+  managerId     String?
+  status        String    @default("new")
+  deliveryDate  DateTime?
+  comment       String?
+  totalAmount   Float?
+  loyaltyUsed   Float     @default(0)
+  loyaltyEarned Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  client  Client  @relation(fields: [clientId], references: [id])
+  manager Manager? @relation(fields: [managerId], references: [id])
+  items   OrderItem[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  orderId      String
+  productId    String
+  productName  String
+  quantity     Float
+  price        Float
+  total        Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+model Promotion {
+  id            String    @id @default(cuid())
+  title         String
+  description   String?
+  type          String
+  conditions    String?
+  discountValue Float?
+  isActive      Boolean   @default(true)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+model SyncLog {
+  id           String   @id @default(cuid())
+  type         String
+  status       String
+  recordsCount Int?
+  errorMessage String?
+  syncedAt     DateTime @default(now())
+}

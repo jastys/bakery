@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { getToken } from '../api/client';
 
 const statusOptions = ['new', 'confirmed', 'in_production', 'delivered', 'cancelled'];
 const statusLabels = { new: 'Новый', confirmed: 'Подтверждён', in_production: 'В производстве', delivered: 'Доставлен', cancelled: 'Отменён' };
@@ -93,6 +94,28 @@ export default function OrdersPage() {
                   >
                     {editingOrder?.id === order.id ? 'Отмена' : 'Изменить'}
                   </button>
+                  {' '}
+                  <a
+                    href={`/api/manager/orders/${order.id}/xml`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      fetch(`/api/manager/orders/${order.id}/xml`, {
+                        headers: { 'Authorization': `Bearer ${getToken()}` }
+                      })
+                      .then(r => r.blob())
+                      .then(blob => {
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `order-${order.id.slice(0, 8)}.xml`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      });
+                    }}
+                    className="text-golden-deep text-sm hover:underline ml-2"
+                  >
+                    XML
+                  </a>
                 </td>
               </tr>
             ))}

@@ -131,8 +131,30 @@ async function main() {
     }
   });
 
+  await prisma.deliveryAddress.createMany({
+    data: [
+      { clientId: client1.id, name: 'Основной склад', address: 'ул. Промышленная, 5, цех 2', isDefault: true },
+      { clientId: client1.id, name: 'Магазин №1', address: 'ул. Ленина, 42', isDefault: false }
+    ]
+  });
+
+  const firstThreeProducts = dbProducts.slice(0, 3);
+  await prisma.orderTemplate.create({
+    data: {
+      clientId: client1.id,
+      name: 'Ежедневный',
+      items: JSON.stringify(
+        firstThreeProducts.map((p, i) => ({
+          productId: p.id,
+          productName: p.name,
+          quantity: (i + 1) * 10
+        }))
+      )
+    }
+  });
+
   console.log('Seed completed successfully');
-  console.log(`Created: 2 managers, 2 clients, ${products.length} products, 1 promotion`);
+  console.log(`Created: 2 managers, 2 clients, ${products.length} products, 1 promotion, 2 addresses, 1 template`);
 }
 
 main()

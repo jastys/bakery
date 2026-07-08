@@ -48,6 +48,21 @@ export const useCartStore = create((set, get) => ({
     });
   },
 
+  loadItems(orderItems) {
+    const items = orderItems.map(i => ({
+      product: {
+        id: i.productId,
+        name: i.productName,
+        price: i.price,
+        imageUrl: i.product?.imageUrl
+      },
+      quantity: i.quantity,
+      price: i.price
+    }));
+    localStorage.setItem(CART_KEY, JSON.stringify(items));
+    set({ items });
+  },
+
   clear() {
     localStorage.removeItem(CART_KEY);
     set({ items: [] });

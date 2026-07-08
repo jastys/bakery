@@ -4,17 +4,26 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCartStore } from '../stores/cartStore';
 import { api } from '../api/client';
 import ProductImage from '../components/ProductImage';
-import { IconPlus, IconMinus, IconCart, IconCheck, IconTrash } from '../components/Icons';
+import { IconPlus, IconMinus, IconCart, IconCheck, IconTrash, IconRepeat } from '../components/Icons';
 
 export default function Cart() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { items, updateQuantity, removeItem, clear } = useCartStore();
+  const { items, updateQuantity, removeItem, clear, loadItems } = useCartStore();
   const [deliveryDate, setDeliveryDate] = useState('');
   const [comment, setComment] = useState('');
   const [usefPoints, setUsePoints] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState('');
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [newAddressName, setNewAddressName] = useState('');
+  const [newAddressText, setNewAddressText] = useState('');
+  const [templateName, setTemplateName] = useState('');
+  const [showTemplateInput, setShowTemplateInput] = useState(false);
 
   const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: api.profile });
+  const { data: addresses } = useQuery({ queryKey: ['addresses'], queryFn: api.addresses.list });
+  const { data: templates } = useQuery({ queryKey: ['templates'], queryFn: api.templates.list });
+
   const points = profile?.loyaltyPoints || 0;
 
   const subtotal = items.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0);
@@ -29,6 +38,28 @@ export default function Cart() {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['profile'] });
       navigate(`/order/${order.id}`);
+    }
+  });
+
+  const createAddress = useMutation({
+    mutationFn: (data) => api.addresses.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      setShowAddAddress(false);
+      setNewAddressName('');
+      setNewAddressText('');
+    }
+  });
+
+  const createTemplate = useMutation({
+    mutationFn: () => api.templates.create({
+      name: templateName,
+      items: items.map(i => ({ productId: i.product.id, quantity: i.quantity }))
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['templates'] });
+      setTemplateName('');
+      setShowTemplateInput(false);
     }
   });
 
@@ -73,12 +104,84 @@ export default function Cart() {
               <p className="font-bold text-crust tnum">{(Number(item.price) * item.quantity).toFixed(2)} ₽</p>
               <div className="mt-1 flex items-center gap-1.5">
                 <button onClick={() => updateQuantity(item.product.id, item.quantity - 1)} aria-label="Меньше" className="flex h-7 w-7 items-center justify-center rounded-full bg-wheat text-crust active:scale-90"><IconMinus width={16} height={16} /></button>
-                <span className="min-w-5 text-center text-sm font-bold tnum">{item.quantity}</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={item.quantity}
+                  onChange={e => { const v = parseInt(e.target.value) || 0; if (v > 0) updateQuantity(item.product.id, v); }}
+                  className="w-8 text-center text-sm font-bold tnum bg-transparent border-none outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
                 <button onClick={() => updateQuantity(item.product.id, item.quantity + 1)} aria-label="Больше" className="flex h-7 w-7 items-center justify-center rounded-full bg-wheat text-crust active:scale-90"><IconPlus width={16} height={16} /></button>
               </div>
             </div>
           </div>
         ))}
+      </div>
+
+      <div className="mt-4 space-y-3">
+        {addresses && addresses.length > 0 ? (
+          <div>
+            <label className="block text-sm font-semibold text-bark">Адрес доставки</label>
+            <select
+              value={selectedAddressId}
+              onChange={e => setSelectedAddressId(e.target.value)}
+              className="mt-1 w-full rounded-2xl border border-wheat-deep bg-flour px-4 py-3 text-crust focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
+            >
+              <option value="">Выберите адрес</option>
+              {addresses.map(a => (
+                <option key={a.id} value={a.id}>{a.name} — {a.address}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => setShowAddAddress(v => !v)}
+              className="mt-2 text-sm font-semibold text-golden-deep"
+            >
+              + Добавить адрес
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowAddAddress(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-wheat-deep py-3 text-sm font-semibold text-rye transition active:scale-[0.98] hover:bg-wheat-deep/30"
+          >
+            <IconPlus width={16} height={16} />
+            + Добавить адрес
+          </button>
+        )}
+
+        {showAddAddress && (
+          <div className="space-y-2 rounded-2xl border border-wheat-deep bg-flour p-4">
+            <input
+              type="text"
+              placeholder="Название (напр. Основной склад)"
+              value={newAddressName}
+              onChange={e => setNewAddressName(e.target.value)}
+              className="w-full rounded-xl border border-wheat-deep bg-flour px-4 py-2.5 text-crust placeholder:text-rye/70 focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
+            />
+            <input
+              type="text"
+              placeholder="Адрес"
+              value={newAddressText}
+              onChange={e => setNewAddressText(e.target.value)}
+              className="w-full rounded-xl border border-wheat-deep bg-flour px-4 py-2.5 text-crust placeholder:text-rye/70 focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowAddAddress(false); setNewAddressName(''); setNewAddressText(''); }}
+                className="flex-1 rounded-xl border border-wheat-deep py-2 text-sm font-semibold text-rye transition active:scale-95"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={() => createAddress.mutate({ name: newAddressName, address: newAddressText })}
+                disabled={createAddress.isPending || !newAddressName.trim() || !newAddressText.trim()}
+                className="flex-1 rounded-xl bg-golden py-2 text-sm font-semibold text-crust transition active:scale-95 disabled:opacity-50"
+              >
+                {createAddress.isPending ? '…' : 'Сохранить'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 space-y-2">
@@ -96,6 +199,64 @@ export default function Cart() {
           rows={2}
           className="w-full resize-none rounded-2xl border border-wheat-deep bg-flour px-4 py-3 text-crust placeholder:text-rye/70 focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
         />
+      </div>
+
+      {templates && templates.length > 0 && (
+        <div className="mt-3">
+          <label className="block text-sm font-semibold text-bark">Загрузить шаблон</label>
+          <select
+            value=""
+            onChange={e => {
+              const id = e.target.value;
+              if (!id) return;
+              const tpl = templates.find(t => t.id === id);
+              if (tpl && tpl.items) loadItems(tpl.items);
+            }}
+            className="mt-1 w-full rounded-2xl border border-wheat-deep bg-flour px-4 py-3 text-crust focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
+          >
+            <option value="">Выберите шаблон</option>
+            {templates.map(t => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="mt-3">
+        {!showTemplateInput ? (
+          <button
+            onClick={() => setShowTemplateInput(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-wheat-deep py-3 text-sm font-semibold text-rye transition active:scale-[0.98] hover:bg-wheat-deep/30"
+          >
+            <IconRepeat width={16} height={16} />
+            Сохранить как шаблон
+          </button>
+        ) : (
+          <div className="rounded-2xl border border-wheat-deep bg-flour p-4">
+            <input
+              type="text"
+              placeholder="Название шаблона"
+              value={templateName}
+              onChange={e => setTemplateName(e.target.value)}
+              className="w-full rounded-xl border border-wheat-deep bg-flour px-4 py-2.5 text-crust placeholder:text-rye/70 focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
+            />
+            <div className="mt-2 flex gap-2">
+              <button
+                onClick={() => { setShowTemplateInput(false); setTemplateName(''); }}
+                className="flex-1 rounded-xl border border-wheat-deep py-2 text-sm font-semibold text-rye transition active:scale-95"
+              >
+                Отмена
+              </button>
+              <button
+                onClick={() => createTemplate.mutate()}
+                disabled={createTemplate.isPending || !templateName.trim()}
+                className="flex-1 rounded-xl bg-golden py-2 text-sm font-semibold text-crust transition active:scale-95 disabled:opacity-50"
+              >
+                {createTemplate.isPending ? '…' : 'Сохранить'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {points > 0 && (
@@ -130,7 +291,8 @@ export default function Cart() {
           items: items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
           deliveryDate: deliveryDate || null,
           comment: comment || null,
-          loyaltyToUse
+          loyaltyToUse,
+          addressId: selectedAddressId || null
         })}
         disabled={createOrder.isPending}
         className="mt-4 w-full rounded-2xl bg-golden py-4 text-center font-display text-lg font-semibold text-crust transition active:scale-[0.98] disabled:opacity-60"

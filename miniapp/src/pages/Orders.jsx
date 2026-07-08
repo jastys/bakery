@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { IconReceipt } from '../components/Icons';
+import { useCartStore } from '../stores/cartStore';
+import { IconReceipt, IconRepeat } from '../components/Icons';
 
 const statusLabels = {
   new: 'Новый',
@@ -21,6 +22,7 @@ const statusStyles = {
 
 export default function Orders() {
   const navigate = useNavigate();
+  const loadItems = useCartStore(s => s.loadItems);
   const { data: orders, isLoading } = useQuery({ queryKey: ['orders'], queryFn: api.orders.list });
 
   return (
@@ -48,26 +50,37 @@ export default function Orders() {
 
       <div className="mt-4 space-y-3">
         {orders?.map((order, i) => (
-          <button
+          <div
             key={order.id}
-            onClick={() => navigate(`/order/${order.id}`)}
-            className="animate-rise block w-full rounded-2xl border border-wheat-deep bg-flour p-4 text-left shadow-sm transition active:scale-[0.99]"
+            className="animate-rise rounded-2xl border border-wheat-deep bg-flour p-4 shadow-sm"
             style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-rye tnum">{new Date(order.createdAt).toLocaleDateString('ru-RU')}</span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${statusStyles[order.status]}`}>
-                {statusLabels[order.status]}
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between">
-              <span className="font-display font-semibold text-crust">Заказ №{order.id.slice(0, 8)}</span>
-              <span className="font-display text-lg font-semibold text-crust tnum">{Number(order.totalAmount || 0).toFixed(2)} ₽</span>
-            </div>
-            {order.items?.length > 0 && (
-              <p className="mt-1 truncate text-sm text-rye">{order.items.map(it => it.productName).join(' · ')}</p>
-            )}
-          </button>
+            <button
+              onClick={() => navigate(`/order/${order.id}`)}
+              className="block w-full text-left"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-rye tnum">{new Date(order.createdAt).toLocaleDateString('ru-RU')}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${statusStyles[order.status]}`}>
+                  {statusLabels[order.status]}
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between">
+                <span className="font-display font-semibold text-crust">Заказ №{order.id.slice(0, 8)}</span>
+                <span className="font-display text-lg font-semibold text-crust tnum">{Number(order.totalAmount || 0).toFixed(2)} ₽</span>
+              </div>
+              {order.items?.length > 0 && (
+                <p className="mt-1 truncate text-sm text-rye">{order.items.map(it => it.productName).join(' · ')}</p>
+              )}
+            </button>
+            <button
+              onClick={() => { loadItems(order.items); navigate('/cart'); }}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-wheat-deep py-2 text-sm font-semibold text-bark transition active:scale-[0.98] hover:bg-wheat-deep/30"
+            >
+              <IconRepeat width={16} height={16} />
+              Повторить
+            </button>
+          </div>
         ))}
       </div>
     </div>

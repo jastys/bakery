@@ -1,12 +1,12 @@
 const { Router } = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../db');
 const { maxAuthMiddleware } = require('../middleware/maxAuth');
+const { tgAuthMiddleware } = require('../middleware/tgAuth');
 const { authenticateToken } = require('../middleware/auth');
 
 const router = Router();
-const prisma = new PrismaClient();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
@@ -55,6 +55,39 @@ router.post('/max', maxAuthMiddleware, async (req, res) => {
     });
   } catch (err) {
     console.error('Auth error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  }
+});
+
+router.post('/tg', tgAuthMiddleware, async (req, res) => {
+  try {
+    const client = await prisma.client.findUnique({
+      where: { maxUserId: req.tgUser.id }
+    });
+
+    if (!client) {
+      return res.status(404).json({
+        needsRegistration: true,
+        maxUserId: req.tgUser.id,
+        message: 'Аккаунт Telegram ещё не подключён. Оставьте заявку — менеджер её подтвердит.'
+      });
+    }
+
+    const tokens = generateTokens({ id: client.id, role: 'client', clientId: client.id });
+
+    res.json({
+      ...tokens,
+      client: {
+        id: client.id,
+        name: client.name,
+        inn: client.inn,
+        status: client.status,
+        description: client.description,
+        loyaltyPoints: client.loyaltyPoints
+      }
+    });
+  } catch (err) {
+    console.error('TG auth error:', err);
     res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
@@ -119,16 +152,30 @@ router.post('/register', async (req, res) => {
     }
 
     if (inn) {
-      const byInn = await prisma.client.findUnique({ where: { inn: String(inn).trim() } });
+      const cleanInn = String(inn).replace(/\D/g, '');
+      if (cleanInn.length !== 10 && cleanInn.length !== 12) {
+        return res.status(400).json({ error: 'ИНН должен содержать 10 или 12 цифр' });
+      }
+
+      const byInn = await prisma.client.findUnique({ where: { inn: cleanInn } });
       if (byInn) {
-        return res.status(409).json({ error: 'Организация с таким ИНН уже есть в системе. Обратитесь к менеджеру.' });
+        if (maxUserId && !byInn.maxUserId) {
+          await prisma.client.update({ where: { id: byInn.id }, data: { maxUserId } });
+        }
+        const tokens = generateTokens({ id: byInn.id, role: 'client', clientId: byInn.id });
+        return res.json({
+          ...tokens,
+          linked: true,
+          client: { id: byInn.id, name: byInn.name, inn: byInn.inn, status: byInn.status, description: byInn.description, loyaltyPoints: byInn.loyaltyPoints }
+        });
       }
     }
 
+    const cleanInn = inn ? String(inn).replace(/\D/g, '') : null;
     const client = await prisma.client.create({
       data: {
         name: String(name).trim(),
-        inn: inn ? String(inn).trim() : null,
+        inn: cleanInn || null,
         maxUserId: maxUserId || null,
         description: String(description).trim(),
         status: 'pending'

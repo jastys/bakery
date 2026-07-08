@@ -1,9 +1,8 @@
 const { Router } = require('express');
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../db');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
 const router = Router();
-const prisma = new PrismaClient();
 
 router.get('/log', authenticateToken, requireRole('admin'), async (req, res) => {
   try {

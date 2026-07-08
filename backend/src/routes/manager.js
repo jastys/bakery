@@ -1,12 +1,13 @@
 const { Router } = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../db');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const { excelService } = require('../services/excelService');
+const { notificationService } = require('../services/notificationService');
+const { ediService } = require('../services/ediService');
 
 const router = Router();
-const prisma = new PrismaClient();
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 
@@ -58,9 +59,7 @@ router.get('/orders', authenticateToken, requireRole('manager', 'admin'), async 
       if (dateTo) where.createdAt.lte = new Date(dateTo);
     }
 
-    if (req.user.role === 'manager') {
-      where.managerId = req.user.id;
-    } else if (managerId) {
+    if (managerId) {
       where.managerId = managerId;
     }
 
@@ -111,6 +110,30 @@ router.patch('/orders/:id', authenticateToken, requireRole('manager', 'admin'), 
   }
 });
 
+router.get('/orders/:id/xml', authenticateToken, requireRole('manager', 'admin'), async (req, res) => {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: req.params.id },
+      include: {
+        items: { include: { product: true } },
+        client: true
+      }
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Заказ не найден' });
+    }
+
+    const xml = ediService.exportOrder(order);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=order-${order.id.slice(0, 8)}.xml`);
+    res.send(xml);
+  } catch (err) {
+    console.error('XML export error:', err);
+    res.status(500).json({ error: 'Ошибка экспорта XML' });
+  }
+});
+
 router.get('/orders/export', authenticateToken, requireRole('manager', 'admin'), async (req, res) => {
   try {
     const { status, clientId, dateFrom, dateTo } = req.query;
@@ -122,10 +145,6 @@ router.get('/orders/export', authenticateToken, requireRole('manager', 'admin'),
       where.createdAt = {};
       if (dateFrom) where.createdAt.gte = new Date(dateFrom);
       if (dateTo) where.createdAt.lte = new Date(dateTo);
-    }
-
-    if (req.user.role === 'manager') {
-      where.managerId = req.user.id;
     }
 
     const buffer = await excelService.generateOrdersExport(where);
@@ -386,6 +405,90 @@ router.post('/sync/run', authenticateToken, requireRole('admin'), async (req, re
   } catch (err) {
     console.error('Manual sync error:', err);
     res.status(500).json({ error: 'Ошибка синхронизации' });
+  }
+});
+
+router.get('/managers', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const managers = await prisma.manager.findMany({
+      select: { id: true, name: true, email: true, role: true, createdAt: true },
+      orderBy: { name: 'asc' }
+    });
+    res.json(managers);
+  } catch (err) {
+    console.error('List managers error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  }
+});
+
+router.post('/managers', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { name, email, password, role } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: 'Укажите name, email и password' });
+    }
+
+    const existing = await prisma.manager.findUnique({ where: { email } });
+    if (existing) {
+      return res.status(409).json({ error: 'Менеджер с таким email уже существует' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const manager = await prisma.manager.create({
+      data: {
+        name,
+        email,
+        passwordHash,
+        role: role || 'manager'
+      },
+      select: { id: true, name: true, email: true, role: true, createdAt: true }
+    });
+
+    res.status(201).json(manager);
+  } catch (err) {
+    console.error('Create manager error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  }
+});
+
+router.patch('/managers/:id', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { name, email, password, role } = req.body;
+    const data = {};
+
+    if (name) data.name = name;
+    if (email) data.email = email;
+    if (role) data.role = role;
+    if (password) {
+      data.passwordHash = await bcrypt.hash(password, 10);
+    }
+
+    const manager = await prisma.manager.update({
+      where: { id: req.params.id },
+      data,
+      select: { id: true, name: true, email: true, role: true, createdAt: true }
+    });
+
+    res.json(manager);
+  } catch (err) {
+    console.error('Update manager error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  }
+});
+
+router.delete('/managers/:id', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ error: 'Нельзя удалить самого себя' });
+    }
+
+    await prisma.manager.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete manager error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
   }
 });
 

@@ -81,7 +81,13 @@ export default function Catalog() {
               {qty > 0 ? (
                 <div className="flex shrink-0 items-center gap-2 rounded-full bg-wheat px-1.5 py-1">
                   <Step aria-label="Убрать одну" onClick={() => updateQuantity(product.id, qty - 1)}><IconMinus width={18} height={18} /></Step>
-                  <span className="min-w-6 text-center font-bold text-crust tnum">{qty}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={qty}
+                    onChange={e => { const v = parseInt(e.target.value) || 0; if (v > 0) updateQuantity(product.id, v); }}
+                    className="w-10 text-center font-bold text-crust tnum bg-transparent border-none outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  />
                   <Step aria-label="Добавить одну" onClick={() => updateQuantity(product.id, qty + 1)}><IconPlus width={18} height={18} /></Step>
                 </div>
               ) : (

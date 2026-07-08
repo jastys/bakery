@@ -1,10 +1,9 @@
 const { Router } = require('express');
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../db');
 const { authenticateToken, requireActiveClient } = require('../middleware/auth');
 const { orderService } = require('../services/orderService');
 
 const router = Router();
-const prisma = new PrismaClient();
 
 router.post('/', authenticateToken, requireActiveClient, async (req, res) => {
   if (req.user.role !== 'client') {

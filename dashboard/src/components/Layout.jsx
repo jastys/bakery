@@ -8,14 +8,20 @@ const IconClients = (p) => <svg {...sv} {...p}><circle cx="9" cy="8" r="3.2" /><
 const IconProducts = (p) => <svg {...sv} {...p}><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z" /><path d="M3 7.5V16l9 4.5 9-4.5V7.5" /><path d="m7.5 5.2 9 4.6" /></svg>;
 const IconPromo = (p) => <svg {...sv} {...p}><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0l-7.2-7.2A2 2 0 0 1 3 12V5a2 2 0 0 1 2-2h7a2 2 0 0 1 1.4.6l7.2 7.2a2 2 0 0 1 0 2.6Z" /><circle cx="7.5" cy="7.5" r="1.2" /></svg>;
 const IconSync = (p) => <svg {...sv} {...p}><path d="M4 9a6 6 0 0 1 6-6h6" /><path d="m14 1 3 2-3 2" /><path d="M20 15a6 6 0 0 1-6 6H8" /><path d="m10 23-3-2 3-2" /></svg>;
+const IconChart = (p) => <svg {...sv} {...p}><path d="M3 3v18h18" /><path d="m7 16 4-8 4 4 4-6" /></svg>;
+const IconManagers = (p) => <svg {...sv} {...p}><circle cx="12" cy="9" r="3" /><path d="M6 18v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1" /><circle cx="18.5" cy="7.5" r="2" fill="currentColor" /><path d="M16 13h5v2h-5z" /><circle cx="5.5" cy="7.5" r="2" fill="currentColor" /><path d="M5 13h3v2H5z" /></svg>;
 const IconWheatMark = (p) => <svg {...sv} {...p}><path d="M12 22V9" /><path d="M12 9c0-2 1.5-3.5 3.5-3.5C15.5 7.5 14 9 12 9Z" /><path d="M12 9c0-2-1.5-3.5-3.5-3.5C8.5 7.5 10 9 12 9Z" /><path d="M12 14c0-2 1.5-3.5 3.5-3.5C15.5 12.5 14 14 12 14Z" /><path d="M12 14c0-2-1.5-3.5-3.5-3.5C8.5 12.5 10 14 12 14Z" /></svg>;
+const IconPriceUpload = (p) => <svg {...sv} {...p}><path d="M16 16V8M12 16v-5M8 16v-3M4 20h16M4 4h16" /></svg>;
 
 const navItems = [
+  { to: '/manager/analytics', label: 'Аналитика', Icon: IconChart },
   { to: '/manager/orders', label: 'Заказы', Icon: IconOrders, end: true },
   { to: '/manager/products', label: 'Номенклатура', Icon: IconProducts },
   { to: '/manager/clients', label: 'Клиенты', Icon: IconClients },
+  { to: '/manager/managers', label: 'Менеджеры', Icon: IconManagers },
   { to: '/manager/promotions', label: 'Акции', Icon: IconPromo },
   { to: '/manager/sync', label: 'Синхронизация', Icon: IconSync },
+  { to: '/manager/price-upload', label: 'Загрузка цен', Icon: IconPriceUpload },
 ];
 
 export default function Layout() {

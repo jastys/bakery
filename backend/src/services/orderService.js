@@ -1,8 +1,6 @@
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../db');
 const { pricingService } = require('./pricingService');
 const { promotionService } = require('./promotionService');
-
-const prisma = new PrismaClient();
 
 const LOYALTY_CONFIG = {
   earnRate: 100,   // 1 балл за каждые 100 ₽

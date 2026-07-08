@@ -72,6 +72,12 @@ export const api = {
       body: JSON.stringify(data)
     })
   },
+  managers: {
+    list: () => request('/managers'),
+    create: (data) => request('/managers', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id, data) => request('/managers/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
+    remove: (id) => request('/managers/' + id, { method: 'DELETE' })
+  },
   sync: {
     status: () => request('/sync/status'),
     run: () => request('/sync/run', { method: 'POST' })

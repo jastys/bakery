@@ -1,7 +1,5 @@
 const ExcelJS = require('exceljs');
-const { PrismaClient } = require('@prisma/client');
-
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
 const excelService = {
   async generateOrdersExport(where = {}) {

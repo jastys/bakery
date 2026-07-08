@@ -1,6 +1,23 @@
-const { PrismaClient } = require('@prisma/client');
+const { Queue, Worker } = require('bullmq');
+const prisma = require('../db');
 
-const prisma = new PrismaClient();
+const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+
+let notificationQueue = null;
+let worker = null;
+
+try {
+  notificationQueue = new Queue('notifications', { connection: { url: redisUrl } });
+  worker = new Worker('notifications', async (job) => {
+    const { maxUserId, message, buttons } = job.data;
+    await notificationService.sendPush(maxUserId, message, buttons);
+  }, { connection: { url: redisUrl } });
+  worker.on('failed', (job, err) => {
+    console.error('Notification failed:', job?.data?.maxUserId, err.message);
+  });
+} catch (err) {
+  console.warn('[NOTIFICATION] Redis unavailable — push notifications disabled:', err.message);
+}
 
 const notificationService = {
   async sendPush(maxUserId, message, buttons = []) {
@@ -35,11 +52,13 @@ const notificationService = {
 
   async notifyNewOrder(order, client, managerMaxUserId) {
     if (managerMaxUserId) {
-      await this.sendPush(
-        managerMaxUserId,
-        `Новый заказ #${order.id.slice(0, 8)} от ${client.name}\nСумма: ${order.totalAmount} ₽`,
-        [{ text: 'Открыть заказ', url: `${process.env.DASHBOARD_URL}/orders/${order.id}` }]
-      );
+      if (notificationQueue) {
+        await notificationQueue.add('newOrder', {
+          maxUserId: managerMaxUserId,
+          message: `Новый заказ #${order.id.slice(0, 8)} от ${client.name}\nСумма: ${order.totalAmount} ₽`,
+          buttons: [{ text: 'Открыть заказ', url: `${process.env.DASHBOARD_URL}/orders/${order.id}` }]
+        });
+      }
     }
   },
 
@@ -53,13 +72,15 @@ const notificationService = {
     }[status] || status;
 
     if (clientMaxUserId) {
-      await this.sendPush(
-        clientMaxUserId,
-        `Ваш заказ #${orderId.slice(0, 8)} ${statusText}${deliveryDate ? `\nДоставка: ${deliveryDate}` : ''}`,
-        [{ text: 'Детали', url: `${process.env.MINI_APP_URL}/order/${orderId}` }]
-      );
+      if (notificationQueue) {
+        await notificationQueue.add('statusChange', {
+          maxUserId: clientMaxUserId,
+          message: `Ваш заказ #${orderId.slice(0, 8)} ${statusText}${deliveryDate ? `\nДоставка: ${deliveryDate}` : ''}`,
+          buttons: [{ text: 'Детали', url: `${process.env.MINI_APP_URL}/order/${orderId}` }]
+        });
+      }
     }
   }
 };
 
-module.exports = { notificationService };
+module.exports = { notificationService, notificationQueue };

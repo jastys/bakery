@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { useCartStore } from '../stores/cartStore';
 import ProductImage from '../components/ProductImage';
 import { IconSpark, IconRepeat, IconClock } from '../components/Icons';
 
@@ -15,6 +16,7 @@ const dateLabel = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day:
 
 export default function Home() {
   const navigate = useNavigate();
+  const loadItems = useCartStore(s => s.loadItems);
 
   const { data: promotions } = useQuery({ queryKey: ['promotions'], queryFn: api.promotions.active });
   const { data: products } = useQuery({ queryKey: ['catalog'], queryFn: api.catalog.list });
@@ -66,8 +68,8 @@ export default function Home() {
           </button>
           {lastOrder && (
             <button
-              onClick={() => navigate(`/order/${lastOrder.id}`)}
-              aria-label="Повторить последний заказ"
+              onClick={() => { loadItems(lastOrder.items); navigate('/cart'); }}
+              aria-label="Быстрый повтор прошлого заказа"
               className="flex items-center gap-2 rounded-2xl border border-flour/25 px-4 font-semibold text-flour transition active:scale-[0.98]"
             >
               <IconRepeat width={18} height={18} />

@@ -1,8 +1,6 @@
 const jwt = require('jsonwebtoken');
-const { PrismaClient } = require('@prisma/client');
-
+const prisma = require('../db');
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
-const prisma = new PrismaClient();
 
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];

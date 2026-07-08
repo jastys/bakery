@@ -1,8 +1,6 @@
 const cron = require('node-cron');
 const { syncService } = require('../services/syncService');
-const { PrismaClient } = require('@prisma/client');
-
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
 function setupCronJobs() {
   cron.schedule('0 */2 * * *', async () => {

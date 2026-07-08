@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api/client';
+import { api, getToken } from '../api/client';
 
 const empty = { name: '', category: '', unit: 'шт', imageUrl: '', basePrice: '', sortOrder: '' };
 
@@ -18,10 +18,38 @@ export default function ProductsPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const [editingId, setEditingId] = useState(null);
+  const [uploadStatus, setUploadStatus] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null);
 
   const { data: products, isLoading } = useQuery({ queryKey: ['products'], queryFn: api.products.list });
 
   const reset = () => { setForm(empty); setEditingId(null); };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadStatus(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/manager/upload/nomenclature', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${getToken()}` },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ошибка загрузки');
+      setUploadStatus(`Импортировано ${data.count || data.imported || '?'} товаров`);
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    } catch (err) {
+      setUploadStatus(`Ошибка: ${err.message}`);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
 
   const createMutation = useMutation({
     mutationFn: (data) => api.products.create(data),
@@ -59,6 +87,29 @@ export default function ProductsPage() {
 
   return (
     <div>
+      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-wheat-deep bg-flour p-4">
+        <div>
+          <p className="font-display text-lg font-semibold text-crust">Загрузить номенклатуру из XLS</p>
+          <p className="text-sm text-rye">Выберите файл .xls или .xlsx с перечнем товаров</p>
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xls,.xlsx"
+            onChange={handleFileUpload}
+            disabled={uploading}
+            className="text-sm text-bark file:mr-3 file:rounded-xl file:border-0 file:bg-golden file:px-4 file:py-2 file:font-semibold file:text-crust hover:file:bg-golden-deep file:transition file:cursor-pointer"
+          />
+          {uploading && <span className="text-sm text-rye">Загрузка…</span>}
+        </div>
+        {uploadStatus && (
+          <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${uploadStatus.startsWith('Импортировано') ? 'bg-fresh/15 text-fresh' : 'bg-ember/15 text-ember'}`}>
+            {uploadStatus}
+          </span>
+        )}
+      </div>
+
       <div className="mb-5">
         <h2 className="font-display text-2xl font-semibold text-crust">Номенклатура</h2>
         <p className="mt-0.5 text-sm text-rye">Добавляйте позиции витрины. Цены индивидуальны для каждого клиента и обновляются при каждой выгрузке из 1С — это источник истины. Базовая цена необязательна: задайте её лишь как временную, пока нет данных из 1С.</p>

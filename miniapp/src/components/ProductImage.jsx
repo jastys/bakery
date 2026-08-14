@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IconWheat } from './Icons';
 
-export default function ProductImage({ src, alt, className = '', rounded = 'rounded-2xl' }) {
+export default function ProductImage({ src, alt, className = '', rounded = 'rounded-xl' }) {
   const [failed, setFailed] = useState(false);
 
   if (!src || failed) {

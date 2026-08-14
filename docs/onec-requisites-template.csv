@@ -1,0 +1,13 @@
+field,value,required_by_1c,notes
+SUPPLIER_NAME,,yes,Название поставщика в XML
+SUPPLIER_TAX_ID,,yes,ИНН поставщика
+SUPPLIER_CODE,,ask_1c,Код поставщика в 1С или EDI
+SUPPLIER_ADDRESS,,ask_1c,Адрес поставщика
+SUPPLIER_CITY,,ask_1c,Город поставщика
+SUPPLIER_REGION,,ask_1c,Регион поставщика
+SUPPLIER_POSTAL_CODE,,ask_1c,Индекс поставщика
+VAT_RATE,20,yes,Ставка НДС для XML
+Buyer.ILN,,ask_1c,Если 1С требует ILN покупателя
+Buyer.CodeBySender,,ask_1c,Если 1С требует код отправителя
+Buyer.CodeByReceiver,,ask_1c,Если 1С требует код получателя
+DeliveryPoint.CodeByBuyer,,ask_1c,Если 1С требует код точки доставки

@@ -2,9 +2,10 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { LoadError, LoadingState } from '../components/RequestState';
 
 export default function AnalyticsPage() {
-  const { data: orders, isLoading } = useQuery({
+  const { data: orders, isLoading, error, refetch } = useQuery({
     queryKey: ['manager-orders'],
     queryFn: () => api.orders.list()
   });
@@ -56,23 +57,26 @@ export default function AnalyticsPage() {
     return { totalOrders, totalRevenue, avgCheck, activeClients, ordersByDay, topProducts, topClients };
   }, [orders]);
 
-  if (isLoading) return <p className="text-rye">Загрузка…</p>;
-  if (!analytics) return <p className="text-rye">Нет данных для аналитики</p>;
+  if (isLoading) return <LoadingState />;
+  if (error) return <LoadError error={error} onRetry={refetch} />;
+  if (!analytics) return <div className="manager-card rounded-lg p-5 text-sm text-rye">Нет данных для аналитики за выбранный период.</div>;
 
   return (
-    <div>
-      <h2 className="font-display text-2xl font-semibold text-crust">Аналитика</h2>
-      <p className="mt-0.5 text-sm text-rye">Сводка по заказам, товарам и клиентам</p>
+    <div className="space-y-5">
+      <div className="manager-card rounded-lg p-5">
+        <h2 className="font-display text-2xl font-semibold text-crust">Аналитика</h2>
+        <p className="mt-1 text-sm text-rye">Сводка по заказам, товарам и клиентам</p>
+      </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Всего заказов" value={analytics.totalOrders} />
         <StatCard label="Выручка" value={`${analytics.totalRevenue.toFixed(2)} ₽`} />
         <StatCard label="Средний чек" value={`${analytics.avgCheck.toFixed(2)} ₽`} />
         <StatCard label="Активных клиентов" value={analytics.activeClients} />
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-wheat-deep bg-flour p-5">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="manager-card rounded-lg p-5">
           <h3 className="font-display text-lg font-semibold text-crust mb-4">Заказы по дням</h3>
           {analytics.ordersByDay.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
@@ -92,7 +96,7 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        <div className="rounded-2xl border border-wheat-deep bg-flour p-5">
+        <div className="manager-card rounded-lg p-5">
           <h3 className="font-display text-lg font-semibold text-crust mb-4">Топ-10 товаров</h3>
           {analytics.topProducts.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
@@ -112,12 +116,12 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-wheat-deep bg-flour">
+      <div className="manager-card overflow-hidden rounded-lg">
         <div className="px-5 pt-5 pb-3">
           <h3 className="font-display text-lg font-semibold text-crust">Топ-5 клиентов</h3>
         </div>
-        <table className="w-full text-sm">
-          <thead className="border-b border-wheat-deep bg-wheat/60 text-bark">
+        <table className="data-table w-full text-sm">
+          <thead className="border-b border-wheat-deep bg-wheat/70 text-bark">
             <tr>
               <th className="px-4 py-3 text-left font-semibold">Клиент</th>
               <th className="px-4 py-3 text-left font-semibold">Заказов</th>
@@ -141,8 +145,8 @@ export default function AnalyticsPage() {
 
 function StatCard({ label, value }) {
   return (
-    <div className="rounded-2xl border border-wheat-deep bg-flour p-5">
-      <p className="text-sm text-rye">{label}</p>
+    <div className="manager-card rounded-lg p-5">
+      <p className="text-sm font-semibold text-rye">{label}</p>
       <p className="mt-1 font-display text-2xl font-bold text-crust tnum">{value}</p>
     </div>
   );

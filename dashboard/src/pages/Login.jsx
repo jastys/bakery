@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation } from 'wouter';
 import { api, setManagerAuth } from '../api/client';
 
 export default function Login() {
@@ -7,7 +7,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
+  const [, navigate] = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -15,10 +15,10 @@ export default function Login() {
     setError('');
     try {
       const res = await api.auth.login(email, password);
-      setManagerAuth(res.token);
+      setManagerAuth(res.token, res.manager);
       navigate('/manager/orders');
-    } catch {
-      setError('Неверный email или пароль');
+    } catch (loginError) {
+      setError(loginError.message || 'Не удалось выполнить вход');
     } finally {
       setLoading(false);
     }

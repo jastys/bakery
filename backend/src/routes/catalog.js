@@ -1,30 +1,28 @@
 const { Router } = require('express');
 const prisma = require('../db');
-const { authenticateToken, requireActiveClient } = require('../middleware/auth');
+const { authenticateToken, requireClientToken, requireActiveClient } = require('../middleware/auth');
+const { pricingService } = require('../services/pricingService');
 
 const router = Router();
 
-router.get('/', authenticateToken, requireActiveClient, async (req, res) => {
+router.get('/', authenticateToken, requireClientToken, requireActiveClient, async (req, res) => {
   try {
     const products = await prisma.product.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        externalId: { not: null }
+      },
       orderBy: { sortOrder: 'asc' }
     });
 
     if (req.user.role === 'client') {
-      const prices = await prisma.clientPrice.findMany({
-        where: { clientId: req.user.clientId }
-      });
-
-      const priceMap = {};
-      for (const p of prices) {
-        priceMap[p.productId] = Number(p.price);
-      }
-
-      const result = products.map(product => ({
+      const priceMap = await pricingService.getClientPrices(req.user.clientId);
+      const result = products
+        .filter(product => priceMap[product.id] != null)
+        .map(product => ({
         ...product,
-        price: priceMap[product.id] || null
-      }));
+        price: priceMap[product.id]
+        }));
 
       return res.json(result);
     }
@@ -36,19 +34,21 @@ router.get('/', authenticateToken, requireActiveClient, async (req, res) => {
   }
 });
 
-router.get('/categories', authenticateToken, requireActiveClient, async (req, res) => {
+router.get('/categories', authenticateToken, requireClientToken, requireActiveClient, async (req, res) => {
   try {
-    const categories = await prisma.product.findMany({
-      where: {
-        isActive: true,
-        category: { not: null }
-      },
-      select: { category: true },
-      distinct: ['category'],
-      orderBy: { category: 'asc' }
+    const products = await prisma.product.findMany({
+      where: { isActive: true, externalId: { not: null }, category: { not: null } },
+      select: { category: true, id: true },
+      orderBy: { sortOrder: 'asc' }
     });
 
-    res.json(categories.map(c => c.category));
+    const priceMap = req.user.role === 'client'
+      ? await pricingService.getClientPrices(req.user.clientId)
+      : null;
+    const visible = req.user.role === 'client'
+      ? products.filter(product => priceMap[product.id] != null)
+      : products;
+    res.json([...new Set(visible.map(product => product.category))]);
   } catch (err) {
     console.error('Categories error:', err);
     res.status(500).json({ error: 'Внутренняя ошибка сервера' });

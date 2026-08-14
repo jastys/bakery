@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Redirect, Route, Switch } from 'wouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AuthGate from './components/AuthGate';
 import Navbar from './components/Navbar';
@@ -14,21 +14,20 @@ const queryClient = new QueryClient();
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthGate>
+      <AuthGate>
         <div className="min-h-dvh pb-24">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/catalog" element={<Catalog />} />
-            <Route path="/cart" element={<Cart />} />
-            <Route path="/orders" element={<Orders />} />
-            <Route path="/order/:id" element={<OrderDetail />} />
-            <Route path="/profile" element={<Profile />} />
-          </Routes>
+          <Switch>
+            <Route path="/"><Home /></Route>
+            <Route path="/catalog"><Catalog /></Route>
+            <Route path="/cart"><Cart /></Route>
+            <Route path="/orders"><Orders /></Route>
+            <Route path="/order/:id"><OrderDetail /></Route>
+            <Route path="/profile"><Profile /></Route>
+            <Route><Redirect to="/" replace /></Route>
+          </Switch>
           <Navbar />
         </div>
-        </AuthGate>
-      </BrowserRouter>
+      </AuthGate>
     </QueryClientProvider>
   );
 }

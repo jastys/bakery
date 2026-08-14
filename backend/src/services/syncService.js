@@ -1,24 +1,15 @@
 const prisma = require('../db');
 
 const syncService = {
+  isConfigured() {
+    return false;
+  },
+
   async syncAll() {
-    const results = { clients: 0, products: 0, prices: 0 };
-
-    try {
-      const syncConfig = {
-        type: 'file',  // 'file' | 'api'
-        filePath: process.env.SYNC_FILE_PATH || './sync_data'
-      };
-
-      await this.logSync('clients', 'success', results.clients);
-      await this.logSync('products', 'success', results.products);
-      await this.logSync('prices', 'success', results.prices);
-
-      return { status: 'success', ...results };
-    } catch (err) {
-      await this.logSync('sync', 'error', 0, err.message);
-      throw err;
-    }
+    return {
+      status: 'manual_required',
+      message: 'Автоматическая синхронизация с 1С не настроена. Используйте проверенный импорт номенклатуры и цен из файлов.'
+    };
   },
 
   async logSync(type, status, count, errorMessage) {

@@ -35,11 +35,13 @@ export default function SyncPage() {
 
         <button
           onClick={() => syncMutation.mutate()}
-          disabled={syncMutation.isPending || status?.isRunning}
+          disabled={syncMutation.isPending || status?.isRunning || !status?.isConfigured}
           className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 hover:bg-blue-700 transition"
         >
-          {syncMutation.isPending ? 'Синхронизация...' : 'Запустить синхронизацию'}
+          {syncMutation.isPending ? 'Синхронизация...' : status?.isConfigured ? 'Запустить синхронизацию' : 'Автосинхронизация не настроена'}
         </button>
+
+        {!status?.isConfigured && <p className="mt-3 text-sm text-amber-700">Автоматический обмен с 1С отключён, чтобы система не имитировала успешную синхронизацию. Пока используйте импорт файлов.</p>}
 
         {syncMutation.data && (
           <div className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg text-sm">

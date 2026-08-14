@@ -1,8 +1,10 @@
 import { useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getToken } from '../api/client';
+import { useManagerSession } from '../hooks/useManagerSession';
+import { LoadError, LoadingState } from '../components/RequestState';
 
-const empty = { name: '', category: '', unit: 'шт', imageUrl: '', basePrice: '', sortOrder: '' };
+const empty = { name: '', category: '', unit: 'шт', imageUrl: '', sortOrder: '' };
 
 function Thumb({ src, alt }) {
   const [failed, setFailed] = useState(false);
@@ -20,9 +22,12 @@ export default function ProductsPage() {
   const [editingId, setEditingId] = useState(null);
   const [uploadStatus, setUploadStatus] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [replaceCatalog, setReplaceCatalog] = useState(false);
   const fileRef = useRef(null);
+  const { data: manager } = useManagerSession();
+  const canManage = manager?.role === 'admin';
 
-  const { data: products, isLoading } = useQuery({ queryKey: ['products'], queryFn: api.products.list });
+  const { data: products, isLoading, error, refetch } = useQuery({ queryKey: ['products'], queryFn: api.products.list });
 
   const reset = () => { setForm(empty); setEditingId(null); };
 
@@ -34,6 +39,7 @@ export default function ProductsPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('deactivateMissing', String(replaceCatalog));
       const res = await fetch('/api/manager/upload/nomenclature', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${getToken()}` },
@@ -41,7 +47,8 @@ export default function ProductsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка загрузки');
-      setUploadStatus(`Импортировано ${data.count || data.imported || '?'} товаров`);
+      const deactivated = data.deactivated ? `, скрыто отсутствующих: ${data.deactivated}` : '';
+      setUploadStatus(`Импортировано ${data.count || data.imported || '?'} товаров${deactivated}`);
       queryClient.invalidateQueries({ queryKey: ['products'] });
     } catch (err) {
       setUploadStatus(`Ошибка: ${err.message}`);
@@ -63,7 +70,6 @@ export default function ProductsPage() {
     mutationFn: ({ id, isActive }) => api.products.update(id, { isActive }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products'] })
   });
-
   const submit = (e) => {
     e.preventDefault();
     const payload = {
@@ -71,8 +77,7 @@ export default function ProductsPage() {
       category: form.category || null,
       unit: form.unit || 'шт',
       imageUrl: form.imageUrl || null,
-      sortOrder: form.sortOrder === '' ? 0 : Number(form.sortOrder),
-      basePrice: form.basePrice === '' ? null : Number(form.basePrice)
+      sortOrder: form.sortOrder === '' ? 0 : Number(form.sortOrder)
     };
     if (editingId) updateMutation.mutate({ id: editingId, data: payload });
     else createMutation.mutate(payload);
@@ -80,14 +85,14 @@ export default function ProductsPage() {
 
   const startEdit = (p) => {
     setEditingId(p.id);
-    setForm({ name: p.name, category: p.category || '', unit: p.unit || 'шт', imageUrl: p.imageUrl || '', basePrice: '', sortOrder: String(p.sortOrder ?? '') });
+    setForm({ name: p.name, category: p.category || '', unit: p.unit || 'шт', imageUrl: p.imageUrl || '', sortOrder: String(p.sortOrder ?? '') });
   };
 
   const pending = createMutation.isPending || updateMutation.isPending;
 
   return (
     <div>
-      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-wheat-deep bg-flour p-4">
+      {canManage && <div className="mb-5 flex flex-col gap-3 rounded-lg border border-wheat-deep bg-flour p-4 lg:flex-row lg:items-center">
         <div>
           <p className="font-display text-lg font-semibold text-crust">Загрузить номенклатуру из XLS</p>
           <p className="text-sm text-rye">Выберите файл .xls или .xlsx с перечнем товаров</p>
@@ -103,20 +108,24 @@ export default function ProductsPage() {
           />
           {uploading && <span className="text-sm text-rye">Загрузка…</span>}
         </div>
+        <label className="flex items-center gap-2 text-sm font-semibold text-bark">
+          <input type="checkbox" checked={replaceCatalog} onChange={e => setReplaceCatalog(e.target.checked)} disabled={uploading} />
+          Скрыть товары, которых нет в файле
+        </label>
         {uploadStatus && (
           <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${uploadStatus.startsWith('Импортировано') ? 'bg-fresh/15 text-fresh' : 'bg-ember/15 text-ember'}`}>
             {uploadStatus}
           </span>
         )}
-      </div>
+      </div>}
 
-      <div className="mb-5">
+      <div className="mb-5 manager-page-heading">
         <h2 className="font-display text-2xl font-semibold text-crust">Номенклатура</h2>
-        <p className="mt-0.5 text-sm text-rye">Добавляйте позиции витрины. Цены индивидуальны для каждого клиента и обновляются при каждой выгрузке из 1С — это источник истины. Базовая цена необязательна: задайте её лишь как временную, пока нет данных из 1С.</p>
+        <p className="mt-0.5 text-sm text-rye">{canManage ? 'Управляйте товарами витрины. Цены редактируются через загрузку цен из 1С.' : 'Доступен просмотр актуального перечня товаров и их статусов.'}</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[360px_1fr]">
-        <form onSubmit={submit} className="h-fit rounded-2xl border border-wheat-deep bg-flour p-4">
+      {error ? <LoadError error={error} onRetry={refetch} /> : <div className={`grid grid-cols-1 gap-5 ${canManage ? 'xl:grid-cols-[340px_minmax(0,1fr)]' : ''}`}>
+        {canManage && <form onSubmit={submit} className="h-fit rounded-lg border border-wheat-deep bg-flour p-4">
           <p className="font-display text-lg font-semibold text-crust">{editingId ? 'Редактировать товар' : 'Новый товар'}</p>
 
           <div className="mt-3 flex items-center gap-3">
@@ -138,14 +147,9 @@ export default function ProductsPage() {
           <Field label="Ссылка на фото">
             <input value={form.imageUrl} onChange={e => setForm(f => ({ ...f, imageUrl: e.target.value }))} className={inputCls} placeholder="https://…" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Цена по умолч., ₽ (врем.)">
-              <input type="number" step="0.01" value={form.basePrice} onChange={e => setForm(f => ({ ...f, basePrice: e.target.value }))} className={inputCls} placeholder="24.00" />
-            </Field>
-            <Field label="Порядок">
-              <input type="number" value={form.sortOrder} onChange={e => setForm(f => ({ ...f, sortOrder: e.target.value }))} className={inputCls} placeholder="0" />
-            </Field>
-          </div>
+          <Field label="Порядок">
+            <input type="number" value={form.sortOrder} onChange={e => setForm(f => ({ ...f, sortOrder: e.target.value }))} className={inputCls} placeholder="0" />
+          </Field>
 
           <div className="mt-3 flex gap-2">
             <button type="submit" disabled={pending} className="flex-1 rounded-xl bg-golden py-2.5 font-bold text-crust transition active:scale-[0.98] disabled:opacity-60">
@@ -158,10 +162,10 @@ export default function ProductsPage() {
           {(createMutation.isError || updateMutation.isError) && (
             <p className="mt-2 text-sm text-ember">Не удалось сохранить товар</p>
           )}
-        </form>
+        </form>}
 
-        <div className="overflow-hidden rounded-2xl border border-wheat-deep bg-flour">
-          {isLoading && <p className="p-5 text-rye">Загрузка…</p>}
+        <div className="manager-card overflow-x-auto rounded-lg">
+          {isLoading && <LoadingState />}
           <table className="w-full text-sm">
             <thead className="border-b border-wheat-deep bg-wheat/60 text-bark">
               <tr>
@@ -170,7 +174,7 @@ export default function ProductsPage() {
                 <th className="px-4 py-3 text-left font-semibold">Ед.</th>
                 <th className="px-4 py-3 text-left font-semibold">Цен задано</th>
                 <th className="px-4 py-3 text-left font-semibold">Статус</th>
-                <th className="px-4 py-3 text-left font-semibold">Действия</th>
+                {canManage && <th className="px-4 py-3 text-left font-semibold">Действия</th>}
               </tr>
             </thead>
             <tbody>
@@ -190,23 +194,23 @@ export default function ProductsPage() {
                       {p.isActive ? 'Активен' : 'Скрыт'}
                     </span>
                   </td>
-                  <td className="px-4 py-3">
+                  {canManage && <td className="px-4 py-3">
                     <div className="flex gap-3">
                       <button onClick={() => startEdit(p)} className="font-semibold text-golden-deep hover:underline">Изм.</button>
                       <button onClick={() => toggleMutation.mutate({ id: p.id, isActive: !p.isActive })} className="font-semibold text-bark hover:underline">
                         {p.isActive ? 'Скрыть' : 'Показать'}
                       </button>
                     </div>
-                  </td>
+                  </td>}
                 </tr>
               ))}
               {!isLoading && products?.length === 0 && (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-rye">Товаров пока нет — добавьте первый.</td></tr>
+                <tr><td colSpan={canManage ? 6 : 5} className="px-4 py-10 text-center text-rye">Товаров пока нет{canManage ? ' — добавьте первый.' : '.'}</td></tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

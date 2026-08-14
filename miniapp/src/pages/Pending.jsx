@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '../router';
 import { IconClock, IconCheck, IconWheat } from '../components/Icons';
 import { api } from '../api/client';
 
@@ -17,7 +17,9 @@ export default function Pending({ client, rejected }) {
         if (profile.status === 'active') {
           navigate('/orders', { replace: true });
         }
-      } catch {}
+      } catch {
+        // Keep polling; transient auth/network errors should not break the pending screen.
+      }
     };
 
     poll();

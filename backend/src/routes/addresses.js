@@ -1,17 +1,20 @@
 const { Router } = require('express');
 const prisma = require('../db');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireActiveClient, requireClientRole } = require('../middleware/auth');
 
 const router = Router();
 
-router.get('/', authenticateToken, async (req, res) => {
+router.get('/', authenticateToken, requireActiveClient, async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
 
   try {
     const addresses = await prisma.deliveryAddress.findMany({
-      where: { clientId: req.user.clientId },
+      where: {
+        clientId: req.user.clientId,
+        ...(req.user.deliveryAddressId ? { id: req.user.deliveryAddressId } : {})
+      },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }]
     });
     res.json(addresses);
@@ -21,7 +24,7 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -31,6 +34,10 @@ router.post('/', authenticateToken, async (req, res) => {
 
     if (!name || !address) {
       return res.status(400).json({ error: 'name и address обязательны' });
+    }
+
+    if (req.user.deliveryAddressId) {
+      return res.status(403).json({ error: 'Оператор может использовать только назначенную точку' });
     }
 
     const addr = await prisma.deliveryAddress.create({
@@ -48,7 +55,7 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-router.patch('/:id', authenticateToken, async (req, res) => {
+router.patch('/:id', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -64,6 +71,10 @@ router.patch('/:id', authenticateToken, async (req, res) => {
 
     if (existing.clientId !== req.user.clientId) {
       return res.status(403).json({ error: 'Это не ваш адрес' });
+    }
+
+    if (req.user.deliveryAddressId && existing.id !== req.user.deliveryAddressId) {
+      return res.status(403).json({ error: 'Нет доступа к этой точке' });
     }
 
     const { name, address } = req.body;
@@ -82,7 +93,7 @@ router.patch('/:id', authenticateToken, async (req, res) => {
   }
 });
 
-router.delete('/:id', authenticateToken, async (req, res) => {
+router.delete('/:id', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -98,6 +109,23 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 
     if (existing.clientId !== req.user.clientId) {
       return res.status(403).json({ error: 'Это не ваш адрес' });
+    }
+
+    if (req.user.deliveryAddressId && existing.id !== req.user.deliveryAddressId) {
+      return res.status(403).json({ error: 'Нет доступа к этой точке' });
+    }
+
+    const [assignedUsers, pointTemplates, activeInvites] = await Promise.all([
+      prisma.clientUser.count({ where: { deliveryAddressId: existing.id } }),
+      prisma.orderTemplate.count({ where: { deliveryAddressId: existing.id } }),
+      prisma.clientInvite.count({
+        where: { deliveryAddressId: existing.id, usedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }
+      })
+    ]);
+    if (assignedUsers || pointTemplates || activeInvites) {
+      return res.status(409).json({
+        error: 'Нельзя удалить точку, пока к ней привязаны сотрудники, шаблоны или активные приглашения'
+      });
     }
 
     await prisma.deliveryAddress.delete({ where: { id: req.params.id } });
@@ -108,7 +136,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
   }
 });
 
-router.patch('/:id/default', authenticateToken, async (req, res) => {
+router.patch('/:id/default', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -124,6 +152,10 @@ router.patch('/:id/default', authenticateToken, async (req, res) => {
 
     if (existing.clientId !== req.user.clientId) {
       return res.status(403).json({ error: 'Это не ваш адрес' });
+    }
+
+    if (req.user.deliveryAddressId && existing.id !== req.user.deliveryAddressId) {
+      return res.status(403).json({ error: 'Нет доступа к этой точке' });
     }
 
     await prisma.deliveryAddress.updateMany({

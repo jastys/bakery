@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from '../router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import ProductImage from '../components/ProductImage';
@@ -54,6 +54,11 @@ export default function OrderDetail() {
         <span className="flex items-center gap-1.5"><IconClock width={15} height={15} /> {new Date(order.createdAt).toLocaleDateString('ru-RU')}</span>
         {order.deliveryDate && <span>Доставка: {new Date(order.deliveryDate).toLocaleDateString('ru-RU')}</span>}
       </div>
+      {order.deliveryAddressText && (
+        <p className="mt-2 rounded-xl bg-wheat-deep/50 px-3 py-2 text-sm text-bark">
+          Адрес доставки: {order.deliveryAddressText}
+        </p>
+      )}
       {order.comment && <p className="mt-2 rounded-xl bg-wheat-deep/50 px-3 py-2 text-sm text-bark">{order.comment}</p>}
 
       <h2 className="font-display mt-5 mb-2 text-lg font-semibold text-crust">Состав</h2>

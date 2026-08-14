@@ -3,7 +3,14 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
+const adminPassword = process.env.ADMIN_SEED_PASSWORD || 'admin123';
+const managerPassword = process.env.MANAGER_SEED_PASSWORD || 'manager123';
+
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to seed demo data in production. Use prisma/create-admin.js instead.');
+  }
+
   console.log('Seeding database...');
 
   const adminManager = await prisma.manager.upsert({
@@ -12,7 +19,7 @@ async function main() {
     create: {
       name: 'Администратор',
       email: 'admin@bakery.ru',
-      passwordHash: await bcrypt.hash('admin123', 10),
+      passwordHash: await bcrypt.hash(adminPassword, 10),
       role: 'admin'
     }
   });
@@ -23,7 +30,7 @@ async function main() {
     create: {
       name: 'Петрова А.',
       email: 'manager@bakery.ru',
-      passwordHash: await bcrypt.hash('manager123', 10),
+      passwordHash: await bcrypt.hash(managerPassword, 10),
       role: 'manager'
     }
   });
@@ -114,23 +121,6 @@ async function main() {
     });
   }
 
-  const promo = await prisma.promotion.create({
-    data: {
-      title: 'Скидка на батоны от 50 шт',
-      description: '5% скидки при заказе от 50 батонов',
-      type: 'volume_discount',
-      conditions: JSON.stringify({
-        type: 'volume_discount',
-        product_id: dbProducts.find(p => p.externalId === 'P-002')?.id,
-        min_quantity: 50,
-        discount_percent: 5
-      }),
-      isActive: true,
-      startsAt: new Date(),
-      endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-    }
-  });
-
   await prisma.deliveryAddress.createMany({
     data: [
       { clientId: client1.id, name: 'Основной склад', address: 'ул. Промышленная, 5, цех 2', isDefault: true },
@@ -154,7 +144,7 @@ async function main() {
   });
 
   console.log('Seed completed successfully');
-  console.log(`Created: 2 managers, 2 clients, ${products.length} products, 1 promotion, 2 addresses, 1 template`);
+  console.log(`Created: 2 managers, 2 clients, ${products.length} products, 2 addresses, 1 template`);
 }
 
 main()

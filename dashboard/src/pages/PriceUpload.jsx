@@ -50,7 +50,7 @@ export default function PriceUploadPage() {
     }
   };
 
-  const handleUpload = async () => {
+  const handleUpload = async (dryRun = false) => {
     if (!file) return;
     setUploading(true);
     setResult(null);
@@ -58,6 +58,7 @@ export default function PriceUploadPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('dryRun', String(dryRun));
       const res = await fetch('/api/manager/upload/prices', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${getToken()}` },
@@ -137,11 +138,18 @@ export default function PriceUploadPage() {
         {file && (
           <div className="mt-4 flex items-center gap-3">
             <button
-              onClick={handleUpload}
+              onClick={() => handleUpload(true)}
+              disabled={uploading}
+              className="rounded-xl border border-golden-deep px-6 py-2.5 font-bold text-golden-deep transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {uploading ? 'Проверка…' : 'Проверить файл'}
+            </button>
+            <button
+              onClick={() => handleUpload(false)}
               disabled={uploading}
               className="rounded-xl bg-golden px-6 py-2.5 font-bold text-crust transition active:scale-[0.98] disabled:opacity-60"
             >
-              {uploading ? 'Загрузка…' : 'Загрузить цены'}
+              Применить цены
             </button>
             <button
               onClick={clearFile}
@@ -155,14 +163,22 @@ export default function PriceUploadPage() {
 
         {result && (
           <div className="mt-5 rounded-2xl border border-fresh/30 bg-fresh/5 p-5">
-            <h3 className="font-display text-lg font-semibold text-fresh">Загрузка завершена</h3>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <Stat label="Обработано" value={result.processed ?? 0} />
+            <h3 className="font-display text-lg font-semibold text-fresh">{result.preview ? 'Проверка завершена: база не изменена' : 'Загрузка завершена'}</h3>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
+              <Stat label="Товарных строк" value={result.rows ?? 0} />
+              <Stat label="Категорий цен" value={result.priceTypes ?? 0} />
+              <Stat label="Цен загружено" value={result.processed ?? 0} />
               <Stat label="Обновлено" value={result.updated ?? 0} />
               <Stat label="Новых цен" value={result.created ?? 0} />
-              <Stat label="Клиентов" value={result.newClients ?? 0} />
-              <Stat label="Товаров" value={result.newProducts ?? 0} />
+              <Stat label="Новых категорий" value={result.newClients ?? 0} />
+              <Stat label="Нулевых цен" value={result.zeroPrices ?? 0} />
+              <Stat label="Нет в номенклатуре" value={result.missingProducts ?? 0} />
             </div>
+            {(result.deletedZeroPrices > 0 || result.skippedRows > 0) && (
+              <p className="mt-3 text-sm text-rye">
+                Удалено старых цен по нулевым значениям: {result.deletedZeroPrices ?? 0}. Пропущено служебных строк: {result.skippedRows ?? 0}.
+              </p>
+            )}
             {result.errors && result.errors.length > 0 && (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm font-semibold text-ember">Показать ошибки ({result.errors.length})</summary>

@@ -3,15 +3,17 @@ const { syncService } = require('../services/syncService');
 const prisma = require('../db');
 
 function setupCronJobs() {
-  cron.schedule('0 */2 * * *', async () => {
-    console.log('[CRON] Starting price sync...');
-    try {
-      await syncService.syncAll();
-      console.log('[CRON] Price sync completed');
-    } catch (err) {
-      console.error('[CRON] Price sync failed:', err.message);
-    }
-  });
+  if (syncService.isConfigured()) {
+    cron.schedule('0 */2 * * *', async () => {
+      console.log('[CRON] Starting price sync...');
+      try {
+        await syncService.syncAll();
+        console.log('[CRON] Price sync completed');
+      } catch (err) {
+        console.error('[CRON] Price sync failed:', err.message);
+      }
+    });
+  }
 
   cron.schedule('0 9 * * *', async () => {
     console.log('[CRON] Checking reminders...');

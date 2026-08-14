@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '../router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCartStore } from '../stores/cartStore';
 import { api } from '../api/client';
 import ProductImage from '../components/ProductImage';
-import { IconPlus, IconMinus, IconCart, IconCheck, IconTrash, IconRepeat } from '../components/Icons';
+import { IconPlus, IconMinus, IconCart, IconTrash, IconRepeat } from '../components/Icons';
 
 export default function Cart() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { items, updateQuantity, removeItem, clear, loadItems } = useCartStore();
-  const [deliveryDate, setDeliveryDate] = useState('');
   const [comment, setComment] = useState('');
-  const [usefPoints, setUsePoints] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [newAddressName, setNewAddressName] = useState('');
@@ -20,16 +18,12 @@ export default function Cart() {
   const [templateName, setTemplateName] = useState('');
   const [showTemplateInput, setShowTemplateInput] = useState(false);
 
-  const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: api.profile });
   const { data: addresses } = useQuery({ queryKey: ['addresses'], queryFn: api.addresses.list });
   const { data: templates } = useQuery({ queryKey: ['templates'], queryFn: api.templates.list });
-
-  const points = profile?.loyaltyPoints || 0;
+  const { data: products } = useQuery({ queryKey: ['catalog'], queryFn: api.catalog.list });
 
   const subtotal = items.reduce((sum, i) => sum + (i.price || 0) * i.quantity, 0);
-  const maxPoints = Math.min(points, Math.floor(subtotal * 0.2));
-  const loyaltyToUse = usefPoints ? maxPoints : 0;
-  const total = Math.max(0, subtotal - loyaltyToUse);
+  const total = subtotal;
 
   const createOrder = useMutation({
     mutationFn: (data) => api.orders.create(data),
@@ -54,7 +48,13 @@ export default function Cart() {
   const createTemplate = useMutation({
     mutationFn: () => api.templates.create({
       name: templateName,
-      items: items.map(i => ({ productId: i.product.id, quantity: i.quantity }))
+      items: items.map(i => ({
+        productId: i.product.id,
+        productName: i.product.name,
+        quantity: i.quantity,
+        price: i.price,
+        imageUrl: i.product.imageUrl
+      }))
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['templates'] });
@@ -82,12 +82,18 @@ export default function Cart() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 pb-6 pt-5">
-      <h1 className="font-display text-[26px] font-semibold text-crust">Корзина</h1>
+    <div className="app-page mx-auto max-w-lg px-4 pb-6 pt-5">
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="font-display text-[26px] font-semibold text-crust">Корзина</h1>
+          <p className="mt-1 text-sm text-rye tnum">{items.length} позиций к оформлению</p>
+        </div>
+        <span className="rounded-full bg-sky px-3 py-1 text-xs font-bold uppercase text-ink">Заказ</span>
+      </div>
 
       <div className="mt-4 space-y-2.5">
         {items.map(item => (
-          <div key={item.product.id} className="flex items-center gap-3 rounded-2xl border border-wheat-deep bg-flour p-2.5">
+          <div key={item.product.id} className="elevated-card flex items-center gap-3 rounded-[20px] p-2.5">
             <ProductImage src={item.product.imageUrl} alt={item.product.name} className="h-16 w-16 shrink-0" rounded="rounded-xl" />
             <div className="min-w-0 flex-1">
               <p className="font-display truncate font-semibold text-crust">{item.product.name}</p>
@@ -185,13 +191,6 @@ export default function Cart() {
       </div>
 
       <div className="mt-4 space-y-2">
-        <label className="block text-sm font-semibold text-bark">Дата доставки</label>
-        <input
-          type="date"
-          value={deliveryDate}
-          onChange={e => setDeliveryDate(e.target.value)}
-          className="w-full rounded-2xl border border-wheat-deep bg-flour px-4 py-3 text-crust focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
-        />
         <textarea
           value={comment}
           onChange={e => setComment(e.target.value)}
@@ -210,7 +209,18 @@ export default function Cart() {
               const id = e.target.value;
               if (!id) return;
               const tpl = templates.find(t => t.id === id);
-              if (tpl && tpl.items) loadItems(tpl.items);
+              if (tpl && tpl.items) {
+                loadItems(tpl.items.map((item) => {
+                  const product = products?.find((p) => p.id === item.productId);
+                  return {
+                    ...item,
+                    product: product || item.product,
+                    productName: item.productName || product?.name,
+                    price: item.price ?? product?.price,
+                    imageUrl: item.imageUrl || product?.imageUrl
+                  };
+                }));
+              }
             }}
             className="mt-1 w-full rounded-2xl border border-wheat-deep bg-flour px-4 py-3 text-crust focus:border-golden focus:outline-none focus:ring-2 focus:ring-golden/30"
           >
@@ -259,26 +269,8 @@ export default function Cart() {
         )}
       </div>
 
-      {points > 0 && (
-        <button
-          onClick={() => setUsePoints(v => !v)}
-          className="mt-3 flex w-full items-center justify-between rounded-2xl border border-egg bg-egg/20 px-4 py-3 text-left"
-        >
-          <span>
-            <span className="block font-semibold text-crust">Списать баллы</span>
-            <span className="block text-sm text-bark tnum">Доступно {maxPoints} ₽ из {points}</span>
-          </span>
-          <span className={`flex h-7 w-12 items-center rounded-full p-1 transition ${usefPoints ? 'bg-fresh' : 'bg-rye/40'}`}>
-            <span className={`flex h-5 w-5 items-center justify-center rounded-full bg-flour transition ${usefPoints ? 'translate-x-5' : ''}`}>
-              {usefPoints && <IconCheck width={13} height={13} />}
-            </span>
-          </span>
-        </button>
-      )}
-
-      <div className="mt-4 rounded-2xl bg-crust p-4 text-flour">
+      <div className="mt-4 rounded-[22px] bg-gradient-to-br from-crust to-ink p-4 text-flour shadow-lg shadow-crust/20">
         <Row label="Сумма" value={`${subtotal.toFixed(2)} ₽`} />
-        {loyaltyToUse > 0 && <Row label="Списано баллами" value={`−${loyaltyToUse.toFixed(2)} ₽`} accent />}
         <div className="my-3 h-px bg-flour/15" />
         <div className="flex items-baseline justify-between">
           <span className="font-display text-lg font-semibold">Итого</span>
@@ -289,13 +281,13 @@ export default function Cart() {
       <button
         onClick={() => createOrder.mutate({
           items: items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
-          deliveryDate: deliveryDate || null,
+          deliveryDate: null,
           comment: comment || null,
-          loyaltyToUse,
+          loyaltyToUse: 0,
           addressId: selectedAddressId || null
         })}
         disabled={createOrder.isPending}
-        className="mt-4 w-full rounded-2xl bg-golden py-4 text-center font-display text-lg font-semibold text-crust transition active:scale-[0.98] disabled:opacity-60"
+        className="pressable mt-4 w-full rounded-[20px] bg-golden py-4 text-center font-display text-lg font-semibold text-crust shadow-lg shadow-golden/20 disabled:opacity-60"
       >
         {createOrder.isPending ? 'Оформляем…' : 'Оформить заказ'}
       </button>

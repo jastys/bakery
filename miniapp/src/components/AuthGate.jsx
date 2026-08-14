@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
-import { ensureToken, NeedsRegistration, api } from '../api/client';
+import { ensureToken, NeedsRegistration, api, hasMaxContext } from '../api/client';
 import Register from '../pages/Register';
 import Pending from '../pages/Pending';
-import { IconWheat, IconUser, IconCheck } from './Icons';
+import { IconWheat, IconChat } from './Icons';
 
-const isTelegram = typeof window !== 'undefined' && !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-const hasExplicitAccount = () => !isTelegram && !!new URLSearchParams(window.location.search).get('as');
+const isRegistrationPreview = import.meta.env.DEV
+  && new URLSearchParams(window.location.search).get('preview') === 'registration';
 
 export default function AuthGate({ children }) {
-  const [status, setStatus] = useState('loading');
+  const [status, setStatus] = useState(isRegistrationPreview ? 'needs_registration' : 'loading');
   const [client, setClient] = useState(null);
   const [maxUserId, setMaxUserId] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
+    if (isRegistrationPreview) return undefined;
+
     let alive = true;
     (async () => {
       try {
@@ -33,6 +36,7 @@ export default function AuthGate({ children }) {
         } else if (err.clientStatus) {
           setStatus(err.clientStatus);
         } else {
+          setErrorMessage(err.message || 'Не удалось выполнить вход через MAX.');
           setStatus('error');
         }
       }
@@ -49,11 +53,13 @@ export default function AuthGate({ children }) {
     );
   }
 
-  if (status === 'needs_registration' && !hasExplicitAccount() && !isTelegram) {
+  const isMax = hasMaxContext();
+
+  if (status === 'needs_registration' && !isMax && !isRegistrationPreview) {
     return <WelcomeScreen />;
   }
 
-  if (status === 'error' && !hasExplicitAccount() && !isTelegram) {
+  if (status === 'error' && !isMax) {
     return <WelcomeScreen />;
   }
 
@@ -63,9 +69,24 @@ export default function AuthGate({ children }) {
 
   if (status === 'pending') return <Pending client={client} />;
   if (status === 'rejected') return <Pending client={client} rejected />;
-  if (status === 'error') return <WelcomeScreen />;
+  if (status === 'error') return <AuthError message={errorMessage} />;
 
   return children;
+}
+
+function AuthError({ message }) {
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-5 text-center">
+      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-crust text-egg">
+        <IconChat width={40} height={40} />
+      </div>
+      <h1 className="font-display mt-5 text-2xl font-semibold text-crust">Не удалось войти через MAX</h1>
+      <p className="mt-3 leading-relaxed text-rye">{message}</p>
+      <p className="mt-6 text-sm text-rye">
+        Если это приглашение для сотрудника, его нужно открыть с MAX-аккаунта этого сотрудника.
+      </p>
+    </div>
+  );
 }
 
 function WelcomeScreen() {
@@ -79,41 +100,19 @@ function WelcomeScreen() {
       </h1>
       <p className="mt-2 text-rye">Заказ свежего хлеба для вашего бизнеса</p>
 
-      <div className="mt-8 w-full space-y-3">
-        <p className="text-sm font-semibold text-bark uppercase tracking-wide">Демо-аккаунты</p>
-
-        <a href="/?as=C-001" className="flex w-full items-center gap-3 rounded-2xl border border-wheat-deep bg-flour p-4 text-left transition active:scale-[0.98]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fresh/15 text-fresh">
-            <IconCheck width={22} height={22} />
+      <div className="mt-8 flex w-full items-start gap-3 rounded-2xl border border-wheat-deep bg-flour p-4 text-left">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-golden/15 text-golden-deep">
+          <IconChat width={22} height={22} />
+        </span>
+        <span>
+          <span className="block font-display font-semibold text-crust">Откройте приложение в MAX</span>
+          <span className="mt-1 block text-sm leading-relaxed text-rye">
+            Вход выполняется автоматически из приложения хлебокомбината в MAX.
           </span>
-          <span>
-            <span className="block font-display font-semibold text-crust">ООО «Магнит»</span>
-            <span className="block text-sm text-rye">Активный клиент · каталог, цены, заказы</span>
-          </span>
-        </a>
-
-        <a href="/?as=C-003" className="flex w-full items-center gap-3 rounded-2xl border border-egg bg-egg/15 p-4 text-left transition active:scale-[0.98]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-egg/50 text-golden-deep">
-            <IconWheat width={22} height={22} />
-          </span>
-          <span>
-            <span className="block font-display font-semibold text-crust">ООО «Пекарь+»</span>
-            <span className="block text-sm text-rye">Заявка на рассмотрении · демо ожидания</span>
-          </span>
-        </a>
-
-        <a href="/?as=NEW" className="flex w-full items-center gap-3 rounded-2xl border border-golden bg-golden/10 p-4 text-left transition active:scale-[0.98]">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-golden/20 text-golden-deep">
-            <IconUser width={22} height={22} />
-          </span>
-          <span>
-            <span className="block font-display font-semibold text-crust">Новая организация</span>
-            <span className="block text-sm text-rye">Регистрация по ИНН · заявка на подключение</span>
-          </span>
-        </a>
+        </span>
       </div>
 
-      <p className="mt-10 text-xs text-rye">В боевом режиме вход через мессенджер Макс — автоматически</p>
+      <p className="mt-8 text-xs text-rye">Для подключения организации обратитесь к своему менеджеру.</p>
     </div>
   );
 }

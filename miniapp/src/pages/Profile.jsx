@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { IconUser, IconChat, IconSpark } from '../components/Icons';
+import { IconUser, IconChat } from '../components/Icons';
 
 export default function Profile() {
   const { data: profile, isLoading } = useQuery({ queryKey: ['profile'], queryFn: api.profile });
@@ -19,18 +19,6 @@ export default function Profile() {
           </p>
           {profile?.inn && <p className="text-sm text-rye tnum">ИНН {profile.inn}</p>}
         </div>
-      </div>
-
-      <div className="mt-3 overflow-hidden rounded-2xl bg-gradient-to-br from-golden to-golden-deep p-5 text-crust shadow-md shadow-golden/30">
-        <div className="flex items-center gap-2 text-crust/80">
-          <IconSpark width={18} height={18} />
-          <span className="text-sm font-bold uppercase tracking-wide">Баллы лояльности</span>
-        </div>
-        <p className="font-display mt-2 text-4xl font-semibold tnum">
-          {profile?.loyaltyPoints ?? 0}
-          <span className="ml-2 text-lg font-medium">баллов</span>
-        </p>
-        <p className="mt-1 text-sm text-crust/80 tnum">= {profile?.loyaltyPoints ?? 0} ₽ к списанию · 1 балл за каждые 100 ₽</p>
       </div>
 
       <div className="mt-3 rounded-2xl border border-wheat-deep bg-flour p-4">

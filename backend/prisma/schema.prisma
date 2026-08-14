@@ -3,28 +3,55 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
 model Client {
-  id            String   @id @default(cuid())
-  externalId    String?  @unique
-  name          String
-  inn           String?  @unique
-  maxUserId     String?  @unique
-  managerId     String?
-  status        String   @default("active")
-  description   String?
-  isTemplate    Boolean  @default(false)
-  loyaltyPoints Int      @default(0)
-  createdAt     DateTime @default(now())
+  id              String   @id @default(cuid())
+  externalId      String?  @unique
+  name            String
+  inn             String?
+  maxUserId       String?  @unique
+  managerId       String?
+  companyId       String?
+  priceTemplateId String?
+  status          String   @default("active")
+  description     String?
+  isTemplate      Boolean  @default(false)
+  loyaltyPoints   Int      @default(0)
+  createdAt       DateTime @default(now())
 
-  manager           Manager?          @relation(fields: [managerId], references: [id])
-  clientPrices      ClientPrice[]
-  orders            Order[]
-  deliveryAddresses DeliveryAddress[]
-  orderTemplates    OrderTemplate[]
+  manager              Manager?             @relation(fields: [managerId], references: [id])
+  company              Company?             @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  priceTemplate        Client?              @relation("ClientPriceTemplate", fields: [priceTemplateId], references: [id], onDelete: SetNull)
+  priceTemplateClients Client[]             @relation("ClientPriceTemplate")
+  users                ClientUser[]
+  invites              ClientInvite[]
+  clientPrices         ClientPrice[]
+  orders               Order[]
+  deliveryAddresses    DeliveryAddress[]
+  orderTemplates       OrderTemplate[]
+  loyaltyTransactions  LoyaltyTransaction[]
+
+  @@index([priceTemplateId])
+  @@index([companyId])
+  @@index([inn])
+}
+
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  inn         String?  @unique
+  description String?
+  managerId   String?
+  createdAt   DateTime @default(now())
+
+  manager Manager? @relation("CompanyManager", fields: [managerId], references: [id], onDelete: SetNull)
+  clients Client[]
+
+  @@index([managerId])
+  @@index([name])
 }
 
 model Manager {
@@ -34,25 +61,77 @@ model Manager {
   passwordHash String
   maxUserId    String?
   role         String   @default("manager")
+  tokenVersion Int      @default(0)
+  failedLoginAttempts Int @default(0)
+  lockedUntil         DateTime?
   createdAt    DateTime @default(now())
 
-  clients Client[]
-  orders  Order[]
+  clients   Client[]
+  orders    Order[]
+  companies Company[] @relation("CompanyManager")
+}
+
+model ClientUser {
+  id                String    @id @default(cuid())
+  clientId          String
+  maxUserId         String    @unique
+  deliveryAddressId String?
+  role              String    @default("operator")
+  status            String    @default("active")
+  createdAt         DateTime  @default(now())
+  lastSeenAt        DateTime?
+
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deliveryAddress DeliveryAddress? @relation("ClientUserDeliveryAddress", fields: [deliveryAddressId], references: [id], onDelete: SetNull)
+  orders          Order[]
+  sessions        ClientSession[]
+
+  @@index([clientId, status])
+}
+
+model ClientSession {
+  id           String    @id @default(cuid())
+  clientUserId String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  clientUser ClientUser @relation(fields: [clientUserId], references: [id], onDelete: Cascade)
+
+  @@index([clientUserId, expiresAt])
+}
+
+model ClientInvite {
+  id                String    @id @default(cuid())
+  clientId          String
+  deliveryAddressId String?
+  tokenHash         String    @unique
+  role              String    @default("operator")
+  expiresAt         DateTime
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deliveryAddress DeliveryAddress? @relation(fields: [deliveryAddressId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, expiresAt])
 }
 
 model Product {
-  id         String  @id @default(cuid())
-  externalId String? @unique
-  name       String
-  category   String?
-  unit       String  @default("шт")
-  fullName   String?
-  barcode    String?
+  id          String   @id @default(cuid())
+  externalId  String?  @unique
+  name        String
+  category    String?
+  unit        String   @default("шт")
+  fullName    String?
+  barcode     String?
   packageType String?
-  imageUrl   String?
-  isActive   Boolean @default(true)
-  sortOrder  Int     @default(0)
-  createdAt  DateTime @default(now())
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
 
   clientPrices ClientPrice[]
   orderItems   OrderItem[]
@@ -62,7 +141,7 @@ model ClientPrice {
   id        String   @id @default(cuid())
   clientId  String
   productId String
-  price     Float
+  price     Decimal  @db.Decimal(12, 2)
   syncedAt  DateTime @default(now())
 
   client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -73,73 +152,83 @@ model ClientPrice {
 }
 
 model Order {
-  id            String    @id @default(cuid())
-  clientId      String?  @map("client_id")
-  managerId     String?
-  status        String    @default("new")
-  deliveryDate  DateTime?
-  comment       String?
-  totalAmount   Float?
-  loyaltyUsed   Float     @default(0)
-  loyaltyEarned Int       @default(0)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  clientId            String?   @map("client_id")
+  createdByUserId     String?
+  managerId           String?
+  deliveryAddressId   String?
+  deliveryAddressText String?
+  status              String    @default("new")
+  source              String    @default("app")
+  externalOrderId     String?
+  deliveryDate        DateTime?
+  comment             String?
+  totalAmount         Decimal?  @db.Decimal(12, 2)
+  loyaltyUsed         Decimal   @default(0) @db.Decimal(12, 2)
+  loyaltyEarned       Int       @default(0)
+  loyaltyReversedAt   DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  client  Client? @relation(fields: [clientId], references: [id])
-  manager Manager? @relation(fields: [managerId], references: [id])
-  items   OrderItem[]
+  client              Client?              @relation(fields: [clientId], references: [id])
+  createdByUser       ClientUser?          @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  manager             Manager?             @relation(fields: [managerId], references: [id])
+  deliveryAddress     DeliveryAddress?     @relation(fields: [deliveryAddressId], references: [id], onDelete: SetNull)
+  items               OrderItem[]
+  loyaltyTransactions LoyaltyTransaction[]
 
+  @@unique([source, externalOrderId])
   @@index([clientId])
+  @@index([createdByUserId])
   @@index([status])
+  @@index([deliveryAddressId])
 }
 
 model OrderItem {
-  id           String @id @default(cuid())
-  orderId      String
-  productId    String?
-  productName  String
-  quantity     Float
-  price        Float
-  total        Float
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String?
+  productName String
+  quantity    Decimal @db.Decimal(12, 3)
+  price       Decimal @db.Decimal(12, 2)
+  total       Decimal @db.Decimal(12, 2)
 
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id])
-}
-
-model Promotion {
-  id            String    @id @default(cuid())
-  title         String
-  description   String?
-  type          String
-  conditions    String?
-  discountValue Float?
-  isActive      Boolean   @default(true)
-  startsAt      DateTime?
-  endsAt        DateTime?
-  createdAt     DateTime  @default(now())
 }
 
 model DeliveryAddress {
   id        String   @id @default(cuid())
   clientId  String
+  externalId String?
   name      String
   address   String
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  orders         Order[]
+  invites        ClientInvite[]
+  users          ClientUser[]    @relation("ClientUserDeliveryAddress")
+  orderTemplates OrderTemplate[]
+
   @@index([clientId])
+  @@unique([clientId, externalId])
 }
 
 model OrderTemplate {
-  id        String   @id @default(cuid())
-  clientId  String
-  name      String
-  items     String
-  createdAt DateTime @default(now())
+  id                String   @id @default(cuid())
+  clientId          String
+  deliveryAddressId String?
+  name              String
+  items             String
+  createdAt         DateTime @default(now())
 
-  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deliveryAddress DeliveryAddress? @relation(fields: [deliveryAddressId], references: [id], onDelete: SetNull)
+
   @@index([clientId])
+  @@index([deliveryAddressId])
 }
 
 model SyncLog {
@@ -149,4 +238,31 @@ model SyncLog {
   recordsCount Int?
   errorMessage String?
   syncedAt     DateTime @default(now())
+}
+
+model LoyaltyTransaction {
+  id        String   @id @default(cuid())
+  clientId  String
+  orderId   String
+  kind      String
+  points    Int
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, kind])
+  @@index([clientId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  actorId    String?
+  actorType  String?
+  targetType String?
+  targetId   String?
+  metadata   String?
+  ip         String?
+  createdAt  DateTime @default(now())
 }

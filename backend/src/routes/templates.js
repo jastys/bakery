@@ -1,17 +1,22 @@
 const { Router } = require('express');
 const prisma = require('../db');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireActiveClient, requireClientRole } = require('../middleware/auth');
 
 const router = Router();
 
-router.get('/', authenticateToken, async (req, res) => {
+router.get('/', authenticateToken, requireActiveClient, async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
 
   try {
     const templates = await prisma.orderTemplate.findMany({
-      where: { clientId: req.user.clientId },
+      where: {
+        clientId: req.user.clientId,
+        ...(req.user.deliveryAddressId
+          ? { OR: [{ deliveryAddressId: req.user.deliveryAddressId }, { deliveryAddressId: null }] }
+          : {})
+      },
       orderBy: { createdAt: 'desc' }
     });
 
@@ -27,7 +32,7 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -46,6 +51,7 @@ router.post('/', authenticateToken, async (req, res) => {
     const template = await prisma.orderTemplate.create({
       data: {
         clientId: req.user.clientId,
+        deliveryAddressId: req.user.deliveryAddressId || null,
         name,
         items: JSON.stringify(items)
       }
@@ -61,7 +67,7 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 });
 
-router.delete('/:id', authenticateToken, async (req, res) => {
+router.delete('/:id', authenticateToken, requireActiveClient, requireClientRole('owner', 'operator'), async (req, res) => {
   if (req.user.role !== 'client') {
     return res.status(403).json({ error: 'Только клиенты' });
   }
@@ -77,6 +83,9 @@ router.delete('/:id', authenticateToken, async (req, res) => {
 
     if (existing.clientId !== req.user.clientId) {
       return res.status(403).json({ error: 'Это не ваш шаблон' });
+    }
+    if (req.user.deliveryAddressId && existing.deliveryAddressId && existing.deliveryAddressId !== req.user.deliveryAddressId) {
+      return res.status(403).json({ error: 'Нет доступа к шаблону другой точки' });
     }
 
     await prisma.orderTemplate.delete({ where: { id: req.params.id } });

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '../router';
 import { api } from '../api/client';
-import { IconWheat, IconCheck, IconUser } from '../components/Icons';
+import { IconCheck, IconUser } from '../components/Icons';
 
 function validateInn(v) {
   const d = v.replace(/\D/g, '');
@@ -65,7 +65,7 @@ export default function Register({ maxUserId, onSubmitted }) {
         Регистрация <span className="crumb-underline">организации</span>
       </h1>
       <p className="mt-2 text-rye">
-        Укажите ИНН и название. Если вы уже в системе — аккаунт привяжется. Если нет — менеджер подтвердит заявку и вы увидите индивидуальные цены.
+        Эта форма предназначена только для новой организации. Если ваша организация уже работает с хлебокомбинатом, попросите менеджера прислать ссылку-приглашение.
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-3">

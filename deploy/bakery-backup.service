@@ -1,0 +1,10 @@
+[Unit]
+Description=Bakery PostgreSQL backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/bakery
+Environment=BACKUP_DIR=/var/backups/bakery
+ExecStart=/bin/sh -lc './scripts/backup-postgres.sh'
